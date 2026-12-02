@@ -22,6 +22,12 @@ Without it, or when it fails, provisioning behaves exactly as before.
 | Custom role | `AI Platform Foundry Viewer (<subscription>)` | Read-only Foundry data plane; no inference, no writes, no secrets |
 
 `ai-platform-catalog.json` declares the models, aliases, limits and tool servers.
+Each central deployment gets `capacityPerParticipant` capacity units (1 unit =
+1,000 TPM) per participant, at least `minimumCapacity`, and at most
+`maximumCapacity` or the region's free GlobalStandard quota ([Tier 1](https://learn.microsoft.com/azure/foundry/openai/quotas-limits):
+250K TPM for `gpt-5.4`, 1M for `gpt-5-mini`). An agent turn with Learn results
+can use tens of thousands of tokens: at 10K TPM the first one returned 429, so
+the floor is 100K TPM and each alias allows 50,000 tokens per minute per identity.
 
 **Per participant**, at the end of `../deploy-lab.ps1`, in the participant's
 `lab6` project only (the other lab projects are not connected to the hub):
@@ -30,7 +36,6 @@ Without it, or when it fails, provisioning behaves exactly as before.
 |---|---|---|
 | `ai-platform-models` | Project managed identity | Gateway aliases as `ai-platform-models/platform-chat` |
 | `ai-platform-learn` | Project managed identity | Governed Learn MCP tool |
-| `ai-platform-learn-user` | Signed-in user's token | Same tool, called as the participant |
 
 The participant's local models and existing connections are untouched.
 
@@ -69,7 +74,7 @@ identity, and cited Learn.
 | Principal | Central Foundry | AI Gateway | Telemetry |
 |---|---|---|---|
 | Participant (user) | Reader + Foundry Viewer: see models, deployments, connections | Reader + AI Gateway Developer: see models, aliases, tool servers and policies | Reader on App Insights, Log Analytics Reader, Monitoring readers on the gateway's OTLP data |
-| Participant (user), runtime | None: can't call central models | Tools User on tool servers only | – |
+| Participant (user), runtime | None: can't call central models | None: can't call aliases or tool servers | – |
 | Participant project identity | None | Models User on aliases, Tools User on tool servers | – |
 | Gateway identity | Foundry User (the only inference caller) | – | Metrics Publisher on the OTLP rule |
 
@@ -104,16 +109,10 @@ granted through groups, or granted after the global hook ran, go unnoticed.
 
 ## Open questions to settle on a live run
 
-The cross-subscription step is prototyped two ways, because MicroHack documents
-Owner only on the participant's own subscription:
-
-- **A, project identity.** `connect-ai-platform.ps1` writes role assignments into
-  the platform subscription. Works only if the provisioner can write there. Look
-  for the warning starting `AI platform evidence:`.
-- **B, user token.** The `ai-platform-learn-user` connection calls the gateway as
-  the participant, who was granted Tools User by the global hook. Needs no
-  cross-subscription write, but works for tools only: user passthrough isn't
-  documented for model connections.
+MicroHack documents Owner only on the participant's own subscription, but
+`connect-ai-platform.ps1` writes the project identity's role assignments into the
+platform subscription. That works only if the provisioner can write there. Look
+for the warning starting `AI platform evidence:`.
 
 Also verify:
 
